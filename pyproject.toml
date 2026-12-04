@@ -1,0 +1,12 @@
+[project]
+name = "spi2401-group-27"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "pyro5>=5.17",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
