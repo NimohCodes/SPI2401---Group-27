@@ -83,3 +83,25 @@ def test_cannot_change_marks_after_publication(service):
 
     with pytest.raises(ValueError, match="already been published"):
         service.submitMark("KYU001", "SPC2401", 90)
+
+
+# reject boolean marks
+def test_submit_mark_rejects_boolean_mark(service):
+    with pytest.raises(ValueError):
+        service.submitMark("KYU001", "SPC2401", True)
+
+
+# accept zero
+def test_submit_mark_accepts_zero(service):
+    result = service.submitMark("KYU001", "SPC2401", 0)
+
+    assert result["success"] is True
+    assert result["mark"] == 0
+
+
+# accept 100
+def test_submit_mark_accepts_maximum_mark(service):
+    result = service.submitMark("KYU001", "SPC2401", 100)
+
+    assert result["success"] is True
+    assert result["mark"] == 100
