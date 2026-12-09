@@ -1,4 +1,3 @@
-
 """
 Starts the KYUCampusGrade grading server.
 
@@ -8,6 +7,10 @@ Name Server so lecturer and student clients can locate it.
 
 import Pyro5.api
 
+from kyucampusgrade.concurrency.synchronization import (
+    configure_pyro_concurrency,
+)
+from kyucampusgrade.notifications.callbacks import NotificationDispatcher
 from kyucampusgrade.server.grading_service import GradingService
 
 
@@ -15,7 +18,11 @@ SERVICE_NAME = "kyucampusgrade.grading"
 
 
 def main():
-    service = GradingService()
+    # Serve many lecturers and students at the same time
+    configure_pyro_concurrency()
+
+    dispatcher = NotificationDispatcher()
+    service = GradingService(dispatcher=dispatcher)
 
     # Create a Pyro daemon to expose the service
     daemon = Pyro5.api.Daemon()
@@ -40,7 +47,9 @@ def main():
     finally:
         name_server.remove(SERVICE_NAME)
         daemon.close()
+        dispatcher.shutdown()
 
 
 if __name__ == "__main__":
     main()
+    
