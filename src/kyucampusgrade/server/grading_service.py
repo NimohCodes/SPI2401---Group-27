@@ -8,9 +8,9 @@ and publishes results for individual units.
 from threading import RLock
 
 import Pyro5.api
-
 from kyucampusgrade.notifications.callbacks import NotificationDispatcher
 from kyucampusgrade.notifications.subscriptions import SubscriptionRegistry
+from kyucampusgrade.reliability.request_tracking import RequestTracker
 
 
 @Pyro5.api.expose
@@ -24,18 +24,21 @@ class GradingService:
 
         # Protect shared data when multiple requests arrive
         self.lock = RLock()
+        self.request_tracker = RequestTracker()
+        self._subscriptions = (
+            subscriptions if subscriptions is not None else SubscriptionRegistry()
+        )
+        self._dispatcher = (
+            dispatcher if dispatcher is not None else NotificationDispatcher()
+        )
 
-        # Student subscriptions and notification delivery
-        self._subscriptions = subscriptions or SubscriptionRegistry()
-        self._dispatcher = dispatcher or NotificationDispatcher()
-
-    def submitMark(self, studentId, unitCode, mark):
+    def submitMark(self, studentId, unitCode, mark, requestId=None):
         """Submit or update a student's mark for a unit."""
 
-        if not studentId or not isinstance(studentId, str):
+        if not isinstance(studentId, str) or not studentId.strip():
             raise ValueError("A valid student ID is required.")
 
-        if not unitCode or not isinstance(unitCode, str):
+        if not isinstance(unitCode, str) or not unitCode.strip():
             raise ValueError("A valid unit code is required.")
 
         if isinstance(mark, bool) or not isinstance(mark, (int, float)):
@@ -44,24 +47,28 @@ class GradingService:
         if not 0 <= mark <= 100:
             raise ValueError("Mark must be between 0 and 100.")
 
-        with self.lock:
-            if unitCode in self.published_units:
-                raise ValueError(
-                    "Marks have already been published for this unit."
-                )
+        def submit():
+            with self.lock:
+                if unitCode in self.published_units:
+                    raise ValueError(
+                        "Marks have already been published for this unit."
+                    )
 
-            if unitCode not in self.marks:
-                self.marks[unitCode] = {}
+                if unitCode not in self.marks:
+                    self.marks[unitCode] = {}
 
-            self.marks[unitCode][studentId] = mark
+                self.marks[unitCode][studentId] = mark
 
-        return {
-            "success": True,
-            "message": "Mark submitted successfully.",
-            "student_id": studentId,
-            "unit_code": unitCode,
-            "mark": mark,
-        }
+            return {
+                "success": True,
+                "message": "Mark submitted successfully.",
+                "student_id": studentId,
+                "unit_code": unitCode,
+                "mark": mark,
+            }
+
+        fingerprint = ("submitMark", studentId, unitCode, mark)
+        return self.request_tracker.execute(requestId, fingerprint, submit)
 
     def getMark(self, studentId, unitCode):
         """Retrieve a student's mark if the unit results are published."""
