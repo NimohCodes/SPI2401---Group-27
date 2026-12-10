@@ -71,6 +71,10 @@ def test_unknown_student_cannot_retrieve_mark(service):
     with pytest.raises(ValueError, match="No mark found"):
         service.getMark("KYU999", "SPC2401")
 
+def test_student_cannot_retrieve_marks_for_unknown_unit(service):
+    with pytest.raises(ValueError, match="not published"):
+        service.getMark("KYU001", "UNKNOWN_UNIT")
+
 
 def test_cannot_publish_unit_without_marks(service):
     with pytest.raises(ValueError, match="no marks"):
@@ -105,3 +109,28 @@ def test_submit_mark_accepts_maximum_mark(service):
 
     assert result["success"] is True
     assert result["mark"] == 100
+
+# Test repeated identical requests
+def test_duplicate_request_returns_cached_result(service):
+    first_result = service.submitMark(
+        "KYU001", "SPC2401", 78, requestId="REQ001"
+    )
+
+    second_result = service.submitMark(
+        "KYU001", "SPC2401", 78, requestId="REQ001"
+    )
+
+    assert first_result == second_result
+    assert len(service.marks["SPC2401"]) == 1
+
+# Test reusing a request ID with different data
+def test_duplicate_request_id_with_different_data_is_rejected(service):
+    service.submitMark(
+        "KYU001", "SPC2401", 78, requestId="REQ001"
+    )
+
+    with pytest.raises(ValueError, match="already used"):
+        service.submitMark(
+            "KYU002", "SPC2401", 85, requestId="REQ001"
+        )
+
